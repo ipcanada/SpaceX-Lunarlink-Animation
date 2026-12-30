@@ -1,9 +1,9 @@
 # SpaceX Lunarlink Interactive Animation
 ## Mistral Nano 5 test
 
-This project was created to test the performance of Mistral Nano 5 (NemoChonk-Nano-95B from Unlosth) on a Nvidia DGX Spark (GB10).
+This project was created to test the performance of Mistral 5 Nano (NemoChonk-Nano-95B from Unsloth) on a Nvidia DGX Spark (GB10).
 
-<p align="center"><img src="assets/banner.png" alt="Pixel-art orange cat sitting on a glowing GPU chip" width="100%"></p>
+<p align="center"><img src="assets/banner.png" alt="Mistral 5 Nano NemoChonk" width="100%"></p>
 
 [Demo](https://lunarlink.isael.com)
 
