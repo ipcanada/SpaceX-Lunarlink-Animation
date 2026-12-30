@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SpaceX LunarLink — NGSO Network Animation</title>
+<style>
+  :root {
+    --bg: #02040a;
+    --panel: rgba(7, 15, 26, 0.72);
+    --line: rgba(94, 231, 255, 0.18);
+    --cyan: #5ee7ff;
+    --text: #d7e6f2;
+    --muted: #7d93a8;
+    --amber: #ffb454;
+    --pink: #f472b6;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --yellow: #facc15;
+    --rose: #fb7185;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none;
+  }
+  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .label {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--cyan); text-shadow: 0 0 8px rgba(94,231,255,0.5);
+    white-space: nowrap; opacity: 0; transition: opacity 0.2s;
+  }
+  .label::before {
+    content: ''; display: inline-block; width: 4px; height: 4px;
+    border-radius: 50%; background: currentColor; margin-right: 6px;
+    vertical-align: middle; box-shadow: 0 0 6px currentColor;
+  }
+  .label-earth { color: #7dd3fc; }
+  .label-moon { color: #cbd5e1; }
+  .label-lpoint { color: var(--green); }
+  .label-starlink { color: #94a3b8; }
+  .label-pole { color: var(--cyan); }
+  .label-lunar { color: var(--cyan); }
+  .label-cislunar { color: var(--pink); }
+  .label-optical { color: #9ff6ff; }
+  .label-rf { color: var(--amber); }
+
+  .panel {
+    position: fixed; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  #topbar {
+    position: fixed; top: 18px; left: 18px; right: 18px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 18px; pointer-events: none; z-index: 10;
+  }
+  .title-block { min-width: 0; }
+  .title-block h1 {
+    margin: 0; font-size: 17px; letter-spacing: 0.22em; font-weight: 600;
+    color: var(--text); text-shadow: 0 0 20px rgba(94,231,255,0.25);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .title-block .subtitle {
+    margin-top: 4px; font-size: 8px; letter-spacing: 0.24em; color: var(--muted);
+  }
+  .flow-block {
+    position: static; width: 280px; padding: 10px 12px;
+    pointer-events: auto;
+  }
+  .flow-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #flow-title { font-size: 9px; letter-spacing: 0.14em; color: var(--cyan); }
+  .badge {
+    font-size: 8px; letter-spacing: 0.12em; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 20px; padding: 3px 7px; white-space: nowrap;
+    cursor: pointer;
+  }
+  .badge:hover { color: var(--cyan); border-color: rgba(94,231,255,0.4); }
+  .badge.manual { color: var(--amber); border-color: rgba(255,180,84,0.4); }
+  .flow-track {
+    height: 2px; background: rgba(94,231,255,0.12); border-radius: 2px;
+    margin-top: 8px; overflow: hidden;
+  }
+  .flow-bar {
+    height: 100%; width: 0%; background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan); transition: width 0.1s linear;
+  }
+
+  #legend { left: 18px; bottom: 18px; width: 310px; padding: 12px 14px; z-index: 10; }
+  #controls { right: 18px; bottom: 18px; width: 260px; padding: 12px 14px; z-index: 10; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .panel-title { font-size: 9px; letter-spacing: 0.2em; color: var(--cyan); }
+  .panel-sub { font-size: 8px; letter-spacing: 0.14em; color: var(--muted); }
+
+  .legend-row {
+    display: grid; grid-template-columns: 10px 1fr auto;
+    grid-template-areas: "swatch name count" "swatch orbit orbit";
+    gap: 1px 8px; padding: 5px 0; border-bottom: 1px solid rgba(94,231,255,0.06);
+  }
+  .legend-row:last-child { border-bottom: none; }
+  .swatch {
+    grid-area: swatch; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--c); box-shadow: 0 0 8px var(--c); margin-top: 3px;
+  }
+  .legend-name { grid-area: name; font-size: 9px; letter-spacing: 0.08em; color: var(--text); }
+  .legend-count { grid-area: count; font-size: 9px; color: var(--muted); }
+  .legend-orbit { grid-area: orbit; font-size: 8px; color: var(--muted); letter-spacing: 0.04em; }
+  .legend-row.active { background: rgba(94,231,255,0.06); }
+  .legend-row.active .legend-name { color: var(--cyan); }
+  .legend-total {
+    display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px;
+    border-top: 1px solid var(--line); font-size: 9px; letter-spacing: 0.12em; color: var(--cyan);
+  }
+
+  .control { display: block; margin: 8px 0; }
+  .control span {
+    display: block; font-size: 8px; letter-spacing: 0.16em;
+    color: var(--muted); margin-bottom: 4px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(94,231,255,0.5), rgba(94,231,255,0.12));
+    outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--cyan);
+    box-shadow: 0 0 10px rgba(94,231,255,0.8); border: 2px solid #021018;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%; background: var(--cyan);
+    box-shadow: 0 0 10px rgba(94,231,255,0.8); border: 2px solid #021018;
+  }
+  .btn-row { display: flex; gap: 6px; margin-top: 8px; }
+  .btn {
+    flex: 1; background: rgba(94,231,255,0.06); border: 1px solid rgba(94,231,255,0.22);
+    color: var(--cyan); padding: 7px 6px; border-radius: 7px;
+    font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase;
+    cursor: pointer; transition: all 0.2s; font-family: inherit;
+  }
+  .btn:hover { background: rgba(94,231,255,0.16); }
+  .btn.active { background: var(--cyan); color: #021018; }
+  .btn-small { flex: none; padding: 6px 10px; }
+  .hint {
+    margin-top: 10px; font-size: 7px; letter-spacing: 0.12em;
+    color: var(--muted); text-align: center;
+  }
+
+  #ticker {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px; padding: 8px 12px;
+    background: rgba(7,15,26,0.6); border: 1px solid rgba(94,231,255,0.1);
+    border-radius: 20px; backdrop-filter: blur(10px);
+    font-size: 8px; letter-spacing: 0.12em; color: var(--muted);
+    white-space: nowrap; z-index: 9; pointer-events: none;
+  }
+  #ticker span { display: inline-flex; align-items: center; gap: 6px; }
+  #ticker span::before {
+    content: ''; width: 3px; height: 3px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 6px var(--cyan);
+  }
+
+  #modal.hidden { display: none; }
+  #modal {
+    position: fixed; inset: 0; z-index: 100; background: rgba(2,6,12,0.82);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-panel {
+    width: min(920px, 94vw); max-height: 88vh; overflow: auto;
+    background: rgba(6,14,24,0.97); border: 1px solid var(--line);
+    border-radius: 16px; padding: 22px; box-shadow: 0 20px 80px rgba(0,0,0,0.6);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .modal-kicker { font-size: 9px; letter-spacing: 0.2em; color: var(--muted); }
+  .modal-head h2 { margin: 4px 0 0; font-size: 18px; letter-spacing: 0.12em; }
+  .modal-close {
+    background: none; border: 1px solid var(--line); color: var(--text);
+    width: 32px; height: 32px; border-radius: 8px; font-size: 20px; cursor: pointer;
+  }
+  .tabs { display: flex; gap: 6px; margin: 18px 0 14px; flex-wrap: wrap; }
+  .tab {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    padding: 7px 10px; border-radius: 7px; font-size: 9px; letter-spacing: 0.12em; cursor: pointer;
+  }
+  .tab.active { color: #021018; background: var(--cyan); border-color: var(--cyan); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .modal-body { overflow-x: auto; }
+  .table-wrap { overflow-x: auto; }
+  .data-table {
+    width: 100%; min-width: 520px; border-collapse: collapse;
+    margin: 10px 0 16px; font-size: 10px;
+  }
+  .data-table th {
+    text-align: left; color: var(--cyan); font-weight: 500;
+    letter-spacing: 0.08em; border-bottom: 1px solid var(--line); padding: 6px 8px;
+  }
+  .data-table td {
+    border-bottom: 1px solid rgba(94,231,255,0.06); padding: 6px 8px;
+    color: var(--text); vertical-align: top;
+  }
+  .data-table td:first-child { color: var(--cyan); white-space: nowrap; }
+  .note { font-size: 10px; line-height: 1.6; color: var(--muted); margin: 8px 0 14px; }
+  .note strong { color: var(--text); }
+  .fact-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px; margin: 12px 0 18px;
+  }
+  .fact {
+    border: 1px solid rgba(94,231,255,0.12); border-radius: 10px;
+    padding: 10px; background: rgba(94,231,255,0.03);
+  }
+  .fact-label { font-size: 8px; letter-spacing: 0.16em; color: var(--muted); }
+  .fact-value { font-size: 12px; color: var(--cyan); margin-top: 4px; }
+  .modal-foot {
+    margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line);
+    font-size: 9px; color: var(--muted); line-height: 1.6;
+  }
+
+  #about-modal.hidden { display: none; }
+  #about-modal {
+    position: fixed; inset: 0; z-index: 110; background: rgba(2,6,12,0.82);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+  }
+  .about-panel { width: min(680px, 94vw); }
+  .about-content { margin-top: 18px; }
+  .about-block { margin-bottom: 14px; }
+  .about-label { font-size: 8px; letter-spacing: 0.18em; color: var(--muted); }
+  .about-value { font-size: 12px; color: var(--text); margin-top: 4px; }
+  .about-value a {
+    color: var(--cyan); text-decoration: none;
+    border-bottom: 1px solid rgba(94,231,255,0.3);
+  }
+  .about-value a:hover { color: #9ff6ff; border-bottom-color: var(--cyan); }
+  .license-text {
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+    font-size: 10px; line-height: 1.6; color: var(--muted);
+  }
+  .license-text p { margin: 0 0 10px; }
+  .license-text strong { color: var(--text); }
+
+  @media (max-width: 1100px) {
+    #ticker { display: none; }
+    #legend { width: 280px; }
+    #controls { width: 230px; }
+  }
+  @media (max-width: 800px) {
+    #legend { display: none; }
+    #controls { width: 210px; right: 12px; bottom: 12px; padding: 10px; }
+    #topbar { top: 12px; left: 12px; right: 12px; }
+    .flow-block { width: 220px; }
+    .title-block h1 { font-size: 14px; }
+    .title-block .subtitle { font-size: 7px; }
+  }
+  @media (max-width: 600px) {
+    #controls { left: 12px; right: 12px; width: auto; bottom: 12px; }
+    .flow-block { width: 180px; }
+    .title-block h1 { font-size: 12px; letter-spacing: 0.16em; }
+    .title-block .subtitle { display: none; }
+    .control { margin: 6px 0; }
+    .btn { padding: 6px 4px; font-size: 7px; }
+    .label { font-size: 7px; letter-spacing: 0.12em; }
+    .modal-panel { padding: 16px; }
+    .modal-head h2 { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+
+<div id="topbar">
+  <div class="title-block">
+    <h1>SPACEX LUNARLINK</h1>
+    <div class="subtitle">NGSO SATELLITE SYSTEM</div>
+  </div>
+  <div class="flow-block panel">
+    <div class="flow-head">
+      <span id="flow-title">FLOW 1 · LUNAR ORBIT</span>
+      <span id="flow-state" class="badge">AUTO FLOW</span>
+    </div>
+    <div class="flow-track"><div id="flow-bar" class="flow-bar"></div></div>
+  </div>
+</div>
+
+<aside id="legend" class="panel">
+  <div class="panel-head">
+    <span class="panel-title">CONSTELLATION</span>
+    <span class="panel-sub">605 MAX</span>
+  </div>
+  <div class="legend-row" data-family="lunar">
+    <span class="swatch" style="--c:#5ee7ff"></span>
+    <span class="legend-name">A · LUNAR</span>
+    <span class="legend-count">288</span>
+    <span class="legend-orbit">300–1,800 km · 50–90° · +10 imaging &lt;300 km</span>
+  </div>
+  <div class="legend-row" data-family="cycler">
+    <span class="swatch" style="--c:#ffb454"></span>
+    <span class="legend-name">B · CYCLERS</span>
+    <span class="legend-count">48</span>
+    <span class="legend-orbit">9-day · 15–35°</span>
+  </div>
+  <div class="legend-row" data-family="c1">
+    <span class="swatch" style="--c:#a78bfa"></span>
+    <span class="legend-name">C1 · NEAR-GSO</span>
+    <span class="legend-count">32</span>
+    <span class="legend-orbit">35,850 km · 15–62°</span>
+  </div>
+  <div class="legend-row" data-family="c2">
+    <span class="swatch" style="--c:#f472b6"></span>
+    <span class="legend-name">C2 · SUPER-SYNC</span>
+    <span class="legend-count">84</span>
+    <span class="legend-orbit">100–280k km · 15–35°</span>
+  </div>
+  <div class="legend-row" data-family="d1d2">
+    <span class="swatch" style="--c:#34d399"></span>
+    <span class="legend-name">D1/D2 · L1/L2</span>
+    <span class="legend-count">20</span>
+    <span class="legend-orbit">7–20 day halo / Lissajous</span>
+  </div>
+  <div class="legend-row" data-family="d3d4">
+    <span class="swatch" style="--c:#facc15"></span>
+    <span class="legend-name">D3/D4 · L4/L5</span>
+    <span class="legend-count">86</span>
+    <span class="legend-orbit">10–28 day short-period</span>
+  </div>
+  <div class="legend-row" data-family="d5">
+    <span class="swatch" style="--c:#fb7185"></span>
+    <span class="legend-name">D5 · LUNAR DRO</span>
+    <span class="legend-count">47</span>
+    <span class="legend-orbit">4–28 day distant retrograde</span>
+  </div>
+  <div class="legend-row" data-family="starlink">
+    <span class="swatch" style="--c:#64748b"></span>
+    <span class="legend-name">STARLINK LEO</span>
+    <span class="legend-count">OPTICAL</span>
+    <span class="legend-orbit">~550 km · primary backhaul</span>
+  </div>
+  <div class="legend-total"><span>TOTAL</span><span>605 MAX</span></div>
+</aside>
+
+<aside id="controls" class="panel">
+  <div class="panel-head">
+    <span class="panel-title">CONTROLS</span>
+    <span class="panel-sub">INPUT</span>
+  </div>
+  <label class="control"><span>ZOOM</span><input id="zoom" type="range" min="0" max="100" value="66"></label>
+  <label class="control"><span>SPAN</span><input id="span" type="range" min="0" max="100" value="50"></label>
+  <label class="control"><span>TILT</span><input id="tilt" type="range" min="0" max="100" value="50"></label>
+  <label class="control"><span>MOVE</span><input id="move" type="range" min="0" max="100" value="50"></label>
+  <div class="btn-row">
+    <button id="btn-flow-1" class="btn">FLOW 1</button>
+    <button id="btn-flow-2" class="btn">FLOW 2</button>
+  </div>
+  <div class="btn-row">
+    <button id="btn-auto" class="btn">AUTO FLOW</button>
+    <button id="btn-reset" class="btn">RESET</button>
+  </div>
+  <div class="hint">DRAG ORBIT · SCROLL ZOOM · RIGHT-DRAG PAN</div>
+  <button id="btn-tech" class="btn btn-small" style="width:100%; margin-top:8px;">TECHNICAL DATA</button>
+  <button id="btn-about" class="btn btn-small" style="width:100%; margin-top:8px;">ABOUT</button>
+  <button id="btn-isael" class="btn btn-small" style="width:100%; margin-top:8px;">ISAEL.COM</button>
+</aside>
+
+<div id="ticker">
+  <span>605 SATELLITES</span>
+  <span>2,500 kg EACH</span>
+  <span>400 m²</span>
+  <span>5-YR DESIGN LIFE</span>
+  <span>~2.5 s ONE-WAY</span>
+  <span>OPTICAL ISL → STARLINK LEO</span>
+</div>
+
+<div id="modal" class="hidden">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <div>
+        <h2>LUNARLINK TECHNICAL DATA</h2>
+      </div>
+      <button id="modal-close" class="modal-close">×</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="tab-orbits">ORBITS</button>
+      <button class="tab" data-tab="tab-spacecraft">SPACECRAFT</button>
+      <button class="tab" data-tab="tab-spectrum">SPECTRUM</button>
+      <button class="tab" data-tab="tab-pfd">PFD / COMPLIANCE</button>
+    </div>
+    <div class="modal-body">
+      <div id="tab-orbits" class="tab-panel active">
+        <div class="note"><strong>Table A.2.1 · Orbital Parameters.</strong> Orbit definitions are approximate envelopes in altitude and inclination. SpaceX will select specific orbits within each envelope and maintain precise orbital control throughout the nominal mission duration, either naturally or by active station-keeping. Counts are maximums.</div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>SEGMENT</th><th>MAX</th><th>ORBIT ENVELOPE</th></tr></thead>
+            <tbody>
+              <tr><td>A · Lunar constellation</td><td>288</td><td>Up to 10 shells; 300–1,800 km altitude; 50–90° inclination (referenced to the Moon). SpaceX expects to operate no more than 3–4 shells at any one time. Additional shell below 300 km with up to 10 satellites for high-resolution imaging only.</td></tr>
+              <tr><td>B · Cislunar cyclers</td><td>48</td><td>9-day elliptical Earth–Moon cycler orbits; perigee altitude 5,000–30,000 km; apogee altitude ~323,000–348,000 km; nominal semi-major axis ~183,000 km (two-body, from the 9-day period); inclination 15–35°.</td></tr>
+              <tr><td>C1 · Near-geosynchronous relays</td><td>32</td><td>Circular; 35,850 km nominal altitude; inclination 15–62°.</td></tr>
+              <tr><td>C2 · Super-synchronous relays</td><td>84</td><td>Orbits matching the lunar inclination (15–35°): circular 100,000–120,000 km; circular 140,000–160,000 km; elliptical perigee 180,000–200,000 km, apogee 260,000–280,000 km.</td></tr>
+              <tr><td>D1 · Earth–Moon L1</td><td>10</td><td>Near the Earth–Moon L1 point: 7–20 day halo, Lissajous orbits.</td></tr>
+              <tr><td>D2 · Earth–Moon L2</td><td>10</td><td>Near the Earth–Moon L2 point: 7–20 day halo, Lissajous orbits.</td></tr>
+              <tr><td>D3 · Earth–Moon L4</td><td>43</td><td>Periodic orbits at L4 of the short period family. Periods between 10 and 28 days.</td></tr>
+              <tr><td>D4 · Earth–Moon L5</td><td>43</td><td>Periodic orbits at L5 of the short period family. Periods between 10 and 28 days.</td></tr>
+              <tr><td>D5 · Lunar distant retrograde</td><td>47</td><td>Lunar distant retrograde orbits with periods between 4 and 28 days.</td></tr>
+              <tr><td><strong>Total</strong></td><td><strong>605</strong></td><td>288 lunar + 317 cislunar.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note"><strong>Reference frames.</strong> All inclinations are referenced to Earth's equatorial plane, except for the lunar constellation, which is referenced to the Moon's. The filing's Figures 1–4 present example orbits in a rotating frame that follows the Moon; this animation uses the same Moon-fixed rotating-frame convention.</div>
+        <div class="note"><strong>South pole emphasis.</strong> The lunar constellation is designed for primary surface coverage with south pole emphasis. The animation shows up to 10 shells (3–4 active), high-inclination orbits, and a separate &lt;300 km imaging shell with up to 10 satellites.</div>
+        <div class="note"><strong>Visualization notes.</strong> Distances and orbital periods are compressed for illustration; the animation is not to scale. The Starlink LEO shell is shown for optical backhaul and is not counted in the 605 Lunarlink total. Lunar constellation inclinations are referenced to the Moon's equator; the visualization approximates the Moon's equatorial plane.</div>
+      </div>
+
+      <div id="tab-spacecraft" class="tab-panel">
+        <div class="fact-grid">
+          <div class="fact"><div class="fact-label">MASS</div><div class="fact-value">2,500 kg each</div></div>
+          <div class="fact"><div class="fact-label">MAX CROSS-SECTION</div><div class="fact-value">400 m²</div></div>
+          <div class="fact"><div class="fact-label">DESIGN LIFE</div><div class="fact-value">5 years</div></div>
+          <div class="fact"><div class="fact-label">LAUNCH</div><div class="fact-value">Starship</div></div>
+          <div class="fact"><div class="fact-label">ONE-WAY LATENCY</div><div class="fact-value">~2.5 s</div></div>
+          <div class="fact"><div class="fact-label">DISPOSAL RELIABILITY</div><div class="fact-value">≥0.99 goal</div></div>
+        </div>
+        <div class="note"><strong>Deployment.</strong> Starship initially launches satellites into LEO &lt;300 km (or later elliptical orbits with apogee ~20,000 km or above GSO). Satellites use their own robust, redundant propulsion (Starlink heritage) to raise themselves to operational orbits. Enough delta-v is available for orbit-raise, station-keeping, collision avoidance, and disposal.</div>
+        <div class="note"><strong>End-of-life.</strong> Lunar-orbiting satellites propulsively deorbit to targeted lunar surface areas (coordinated with NASA). Others use graveyard, heliocentric, or controlled Moon-impact options. Passivation; no operational debris. Disposal reliability goal ≥0.99 (baseline ≥0.9). No passive decay.</div>
+        <div class="note"><strong>User terminals.</strong> Reinforced “Roam – Interplanetary” style terminals for vehicles, habitats, and crews; flat ground antennas similar to Starlink for the lunar surface.</div>
+        <div class="note"><strong>Additional capabilities.</strong> Near-real-time lunar surface imagery from onboard cameras; positioning, navigation, and timing (PNT) services. Latency is roughly 2.5 seconds one-way due to the Earth–Moon distance (~384,000 km average).</div>
+      </div>
+
+      <div id="tab-spectrum" class="tab-panel">
+        <div class="note"><strong>Table A.2.2 · Lunarlink Earth/Space Frequencies.</strong></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>BAND</th><th>SPACE → EARTH</th><th>EARTH → SPACE</th></tr></thead>
+            <tbody>
+              <tr><td>S</td><td>2200–2290 MHz</td><td>2025–2110 MHz</td></tr>
+              <tr><td>Ka</td><td>18.8–19.3 GHz; 25.5–27.0 GHz</td><td>22.55–23.15 GHz; 28.6–29.1 GHz</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note"><strong>Table A.2.3 · Lunarlink Space/Space Frequencies.</strong></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>BAND</th><th>SPACE → SPACE</th></tr></thead>
+            <tbody>
+              <tr><td>Ku</td><td>10.7–13.4 GHz; 13.75–15.35 GHz; 15.43–15.63 GHz</td></tr>
+              <tr><td>Ka</td><td>17.3–21.2 GHz; 21.4–23.6 GHz; 24.25–25.25 GHz; 25.5–31.0 GHz</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note"><strong>Primary backhaul.</strong> Optical (laser) inter-satellite links to the existing Starlink LEO constellation. Optical links are outside FCC jurisdiction and carry the bulk of high-capacity traffic.</div>
+        <div class="note"><strong>RF links.</strong> S-band and Ka-band for limited TT&C via the same licensed earth stations used by Starship; Ku- and Ka-band for TT&C with in-orbit Starlink/Lunarlink satellites; Ku- and Ka-band phased-array inter-satellite links for translunar satellites accompanying Starships/other spacecraft.</div>
+        <div class="note"><strong>Antenna gains.</strong> Ku-band parabolic 34–49.1 dBi; Ka-band parabolic 34.8–48.3 dBi; S-band parabolic 27 dBi; S-band low-gain 8 dBi. Ka-band phased-array ISL maximum EIRP density 18.4 dBW/MHz. Ku-band TT&C radio: 14.0–14.5 GHz transmit, 10.7–12.7 GHz receive, 37.2 dBi, maximum EIRP 38.2 dBW.</div>
+        <div class="note"><strong>Note.</strong> Ku- and Ka-band phased-array ISL beams do not form links with earth stations; Schedule S does not include contours or PFD tables for them.</div>
+      </div>
+
+      <div id="tab-pfd" class="tab-panel">
+        <div class="note"><strong>PFD limit calculation (Ka-band, 18.8–19.3 GHz).</strong> N = 605 (conservatively counts every Lunarlink satellite as a fixed-satellite service space station). X = (1/69)(N + 402) = 14.59 dB. The limit is −115 − X = <strong>−129.59 dB(W/m²) in any 1 MHz band</strong> for angles of arrival between 0° and 5° above the horizontal plane. For 5–25°: −115 − X + ((10 + X)/20)(δ − 5). For 25–90°: −105 dB(W/m²)/MHz.</div>
+        <div class="note"><strong>S-band (2200–2290 MHz).</strong> −154 dB(W/m²) in any 4 kHz band for 0–5° AoA, increasing to −144 dB(W/m²)/4 kHz for 25–90°.</div>
+        <div class="note"><strong>Ka-band (25.5–27.0 GHz).</strong> −115 dB(W/m²)/MHz for 0–5° AoA, increasing to −105 dB(W/m²)/MHz for 25–90°.</div>
+        <div class="note"><strong>Table A.3.1 · Representative altitudes, maximum steering angle, and coverage radius (10° minimum elevation).</strong></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>ALTITUDE (km)</th><th>MAX STEERING α (deg)</th><th>COVERAGE RADIUS r (km)</th></tr></thead>
+            <tbody>
+              <tr><td>5,000</td><td>33.51</td><td>5,175</td></tr>
+              <tr><td>35,850</td><td>8.55</td><td>7,954</td></tr>
+              <tr><td>100,000</td><td>3.39</td><td>8,528</td></tr>
+              <tr><td>140,000</td><td>2.46</td><td>8,632</td></tr>
+              <tr><td>180,000</td><td>1.93</td><td>8,691</td></tr>
+              <tr><td>218,462</td><td>1.60</td><td>8,727</td></tr>
+              <tr><td>320,003</td><td>1.10</td><td>8,783</td></tr>
+              <tr><td>374,484</td><td>0.94</td><td>8,801</td></tr>
+              <tr><td>378,022</td><td>0.94</td><td>8,801</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note"><strong>Table A.4.4-1 · Tx beam mapping.</strong></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>ALTITUDE (km)</th><th>ORBIT SEGMENT</th><th>TX BEAMS</th></tr></thead>
+            <tbody>
+              <tr><td>5,000</td><td>B · Cislunar cyclers</td><td>Tx201–Tx228</td></tr>
+              <tr><td>35,850</td><td>C1 · Near-GSO relays</td><td>Tx101–Tx128</td></tr>
+              <tr><td>100,000</td><td>C2 · Super-synchronous (100–120k)</td><td>Tx301–Tx328</td></tr>
+              <tr><td>140,000</td><td>C2 · Super-synchronous (140–160k)</td><td>Tx401–Tx428</td></tr>
+              <tr><td>180,000</td><td>C2 · Super-synchronous (elliptical)</td><td>Tx501–Tx528</td></tr>
+              <tr><td>218,462</td><td>D5 · Lunar distant retrograde</td><td>Tx601–Tx628</td></tr>
+              <tr><td>320,003</td><td>D1, D2 · L1 and L2</td><td>Tx801–Tx828</td></tr>
+              <tr><td>374,484</td><td>A · Lunar constellation</td><td>Tx1–Tx28</td></tr>
+              <tr><td>378,022</td><td>D3, D4 · L4, L5</td><td>Tx701–Tx728</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note"><strong>Coordination.</strong> GSO coordination in 18.8–19.3 GHz and 28.6–29.1 GHz; NGSO-NGSO spectrum sharing; Radio Astronomy Service protection (including the far side of the Moon, with NASA/NSF coordination); U.S. government network coordination, including NASA's Near Space Network. Ku-band phased arrays do not form links with earth stations; if the Earth falls within the main beam, power or pointing is limited to comply with PFD limits.</div>
+      </div>
+    </div>
+    <div class="modal-foot">Source: SpaceX LunarLink FCC Attachment A — Technical Information to Supplement Schedule S. Visualization is illustrative; orbit envelopes are approximate and counts are maximums.</div>
+  </div>
+</div>
+
+<div id="about-modal" class="hidden">
+  <div class="modal-panel about-panel">
+    <div class="modal-head">
+      <div>
+        <div class="modal-kicker">LUNARLINK INTERACTIVE ANIMATION</div>
+      </div>
+      <button id="about-close" class="modal-close">×</button>
+    </div>
+    <div class="about-content">
+      <div class="about-block">
+        <div class="about-label">AUTHOR</div>
+        <div class="about-value">Isael Pelletier</div>
+      </div>
+      <div class="about-block">
+        <div class="about-label">PERSONAL SITE</div>
+        <div class="about-value"><a href="https://isael.com" target="_blank">isael.com</a></div>
+      </div>
+      <div class="about-block">
+        <div class="about-label">GITHUB REPO</div>
+        <div class="about-value"><a href="https://github.com/ipcanada/SpaceX-Lunarlink-Animation" target="_blank">github.com/ipcanada/SpaceX-Lunarlink-Animation</a></div>
+      </div>
+      <div class="about-block">
+        <div class="about-label">HOW THIS WAS BUILT</div>
+        <div class="about-value">
+          Built with local AI (Nvidia DGX Spark GB10) using the 8-bit UD-Q8_K_XL version of
+          <a href="https://mistral.ai/news/mistral-5/"  target="_blank" rel="nofollow">Mistral 5</a> Nano (NemoChonk 95B)
+          from <a href="https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF" target="_blank" rel="nofollow">Unsloth</a>.
+        </div>
+      </div>
+      <div class="about-block">
+        <div class="about-label">COPYRIGHT</div>
+        <div class="about-value">Copyright © Isael Pelletier</div>
+      </div>
+      <div class="about-block">
+        <div class="about-label">LICENSE</div>
+        <div class="about-value">MIT License</div>
+      </div>
+      <div class="license-text">
+        <p><strong>MIT License</strong></p>
+        <p>Copyright (c) 2026 Isael Pelletier</p>
+        <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+        <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+        <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+// ---------------------------------------------------------------------------
+// Color management: use a simple, predictable pipeline for the stylized scene.
+// ---------------------------------------------------------------------------
+THREE.ColorManagement.enabled = false;
+
+// ---------------------------------------------------------------------------
+// Constants and reference geometry (display units, not to scale)
+// ---------------------------------------------------------------------------
+const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
+const EARTH_R = 1.0;
+const MOON_R = 0.35;
+const MOON_DIST = 8.6;
+const MOON_POS = new THREE.Vector3(MOON_DIST, 0, 0);
+const L1_POS = new THREE.Vector3(MOON_DIST * 0.848, 0, 0);
+const L2_POS = new THREE.Vector3(MOON_DIST * 1.165, 0, 0);
+const L4_POS = new THREE.Vector3(MOON_DIST * 0.5, 0, MOON_DIST * Math.sqrt(3) / 2);
+const L5_POS = new THREE.Vector3(MOON_DIST * 0.5, 0, -MOON_DIST * Math.sqrt(3) / 2);
+const STARLINK_R = 1.18;
+
+const COLORS = {
+  lunar: 0x5ee7ff,
+  imaging: 0xffffff,
+  cycler: 0xffb454,
+  c1: 0xa78bfa,
+  c2: 0xf472b6,
+  d1d2: 0x34d399,
+  d3d4: 0xfacc15,
+  d5: 0xfb7185,
+  starlink: 0x64748b,
+  optical: 0x9ff6ff,
+  rf: 0xffb454
+};
+
+// ---------------------------------------------------------------------------
+// DOM references
+// ---------------------------------------------------------------------------
+const canvas = document.getElementById('scene');
+const labelsEl = document.getElementById('labels');
+const flowTitleEl = document.getElementById('flow-title');
+const flowStateEl = document.getElementById('flow-state');
+const flowBarEl = document.getElementById('flow-bar');
+const zoomSlider = document.getElementById('zoom');
+const spanSlider = document.getElementById('span');
+const tiltSlider = document.getElementById('tilt');
+const moveSlider = document.getElementById('move');
+const modalEl = document.getElementById('modal');
+const aboutModalEl = document.getElementById('about-modal');
+
+// ---------------------------------------------------------------------------
+// Renderer, scene, camera, lights
+// ---------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 500);
+camera.position.set(11, -0.8, 1.2);
+camera.lookAt(MOON_POS);
+
+scene.add(new THREE.AmbientLight(0x334455, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-5, 8, 6);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x3366aa, 0.6);
+fill.position.set(10, -4, -8);
+scene.add(fill);
+
+// ---------------------------------------------------------------------------
+// Utility functions
+// ---------------------------------------------------------------------------
+function easeInOutCubic(x) {
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+function fitDistance(radius, fovDeg, aspect) {
+  const vFov = fovDeg * DEG;
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+  const fitFov = Math.min(vFov, hFov);
+  return radius / Math.sin(fitFov / 2);
+}
+
+function solveKepler(M, e) {
+  M = ((M + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 4; i++) {
+    const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-6) break;
+  }
+  return E;
+}
+
+// Position on an Earth-centered (or body-centered) Keplerian orbit.
+// Reference plane is XZ, north is +Y. perigeeSign = -1 puts apogee along +X.
+function orbitPositionInto(a, e, E, inc, raan, center, perigeeSign, out) {
+  const x_p = perigeeSign * a * (Math.cos(E) - e);
+  const y_p = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const y1 = -y_p * Math.sin(inc);
+  const z1 = y_p * Math.cos(inc);
+  const x2 = x_p * Math.cos(raan) + z1 * Math.sin(raan);
+  const z2 = -x_p * Math.sin(raan) + z1 * Math.cos(raan);
+  out.set(center.x + x2, center.y + y1, center.z + z2);
+}
+
+// Position on a circular orbit referenced to the Moon's equator (XZ plane).
+function lunarPositionInto(r, inc, raan, u, center, out) {
+  const cosU = Math.cos(u), sinU = Math.sin(u);
+  const cosI = Math.cos(inc), sinI = Math.sin(inc);
+  const cosO = Math.cos(raan), sinO = Math.sin(raan);
+  const x = r * (cosO * cosU - sinO * sinU * cosI);
+  const y = r * (sinU * sinI);
+  const z = r * (sinO * cosU + cosO * sinU * cosI);
+  out.set(center.x + x, center.y + y, center.z + z);
+}
+
+// Position on a tilted local loop around an L point or the Moon (D segments).
+function loopPositionInto(loop, u, center, out) {
+  const localX = loop.a * Math.cos(u);
+  const localZ = loop.b * Math.sin(u);
+  const y = -localZ * Math.sin(loop.tilt);
+  const z = localZ * Math.cos(loop.tilt);
+  const x = localX * Math.cos(loop.rot) + z * Math.sin(loop.rot);
+  const z2 = -localX * Math.sin(loop.rot) + z * Math.cos(loop.rot);
+  out.set(center.x + x, center.y + y, center.z + z2);
+}
+
+const _earthDir = new THREE.Vector3();
+function earthSurfacePoint(from, out) {
+  _earthDir.copy(from).normalize();
+  out.copy(_earthDir).multiplyScalar(EARTH_R);
+  return out;
+}
+
+function createGlowTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.6)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+const glowTexture = createGlowTexture();
+
+function createMoonTexture() {
+  const w = 1024, h = 512;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#9a9a9a');
+  grad.addColorStop(0.5, '#8a8a8a');
+  grad.addColorStop(1, '#7a7a7a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine noise
+  const img = ctx.getImageData(0, 0, w, h);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 18;
+    img.data[i] = Math.max(0, Math.min(255, img.data[i] + n));
+    img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1] + n));
+    img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2] + n));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Craters
+  for (let i = 0; i < 220; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * h;
+    const r = 2 + Math.random() * 26;
+    const dark = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+    dark.addColorStop(0, 'rgba(40,40,40,0.35)');
+    dark.addColorStop(0.7, 'rgba(60,60,60,0.18)');
+    dark.addColorStop(1, 'rgba(180,180,180,0)');
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,200,200,0.12)';
+    ctx.lineWidth = Math.max(1, r * 0.08);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.95, 0, TAU);
+    ctx.stroke();
+  }
+
+  // Maria (dark patches)
+  for (let i = 0; i < 12; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * h;
+    const r = 40 + Math.random() * 120;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(50,50,50,0.25)');
+    g.addColorStop(1, 'rgba(50,50,50,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+// ---------------------------------------------------------------------------
+// Starfield
+// ---------------------------------------------------------------------------
+let starMaterial = null;
+function createStars() {
+  const count = 2500;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const r = 80 + Math.random() * 120;
+    const theta = Math.random() * TAU;
+    const phi = Math.acos(2 * Math.random() - 1);
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.cos(phi);
+    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    const c = new THREE.Color().setHSL(0.55 + Math.random() * 0.1, 0.3, 0.6 + Math.random() * 0.4);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+    sizes[i] = 0.5 + Math.random() * 1.5;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uPixelRatio: { value: renderer.getPixelRatio() } },
+    vertexShader: `
+      attribute float aSize;
+      attribute vec3 aColor;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      void main() {
+        vColor = aColor;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * uPixelRatio * 1.5;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        float a = 1.0 - smoothstep(0.0, 0.5, d);
+        gl_FragColor = vec4(vColor, a);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  scene.add(points);
+  starMaterial = mat;
+}
+createStars();
+
+// ---------------------------------------------------------------------------
+// Earth
+// ---------------------------------------------------------------------------
+const earthGroup = new THREE.Group();
+{
+  const earthMat = new THREE.MeshStandardMaterial({
+    color: 0x0a2540,
+    roughness: 0.75,
+    metalness: 0.15,
+    emissive: 0x04121f,
+    emissiveIntensity: 0.8
+  });
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 64, 64), earthMat);
+  earthGroup.add(earth);
+
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0x2a6f9e,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false
+  });
+  earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.002, 32, 16), wireMat));
+
+  const atmoMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0x3aa0ff) } },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        vNormal = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        float rim = pow(1.0 - max(dot(vNormal, vView), 0.0), 2.5);
+        gl_FragColor = vec4(uColor, rim * 0.55);
+      }
+    `,
+    side: THREE.FrontSide,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false
+  });
+  earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.18, 64, 64), atmoMat));
+}
+scene.add(earthGroup);
+
+// ---------------------------------------------------------------------------
+// Moon + south pole coverage marker
+// ---------------------------------------------------------------------------
+{
+  const moonMat = new THREE.MeshStandardMaterial({
+    map: createMoonTexture(),
+    color: 0xffffff,
+    roughness: 0.95,
+    metalness: 0.0,
+    emissive: 0x111111,
+    emissiveIntensity: 0.2
+  });
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(MOON_R, 64, 64), moonMat);
+  moon.position.copy(MOON_POS);
+  scene.add(moon);
+}
+
+const southPoleGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture,
+  color: 0x5ee7ff,
+  blending: THREE.AdditiveBlending,
+  transparent: true,
+  depthWrite: false
+}));
+southPoleGlow.scale.set(0.3, 0.3, 1);
+southPoleGlow.position.copy(MOON_POS).add(new THREE.Vector3(0, -MOON_R * 1.02, 0));
+scene.add(southPoleGlow);
+
+const southPoleRing = new THREE.Mesh(
+  new THREE.RingGeometry(MOON_R * 0.25, MOON_R * 0.32, 64),
+  new THREE.MeshBasicMaterial({
+    color: 0x5ee7ff,
+    transparent: true,
+    opacity: 0.5,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  })
+);
+southPoleRing.rotation.x = -Math.PI / 2;
+southPoleRing.position.copy(MOON_POS).add(new THREE.Vector3(0, -MOON_R * 1.02, 0));
+scene.add(southPoleRing);
+
+// ---------------------------------------------------------------------------
+// Orbit line families
+// ---------------------------------------------------------------------------
+const lineFamilies = {};
+
+function createLineFamily(name, color, baseOpacity) {
+  const family = {
+    name,
+    color: new THREE.Color(color),
+    baseOpacity,
+    positions: [],
+    centers: [],
+    colors: [],
+    alphas: [],
+    mesh: null,
+    material: null
+  };
+  lineFamilies[name] = family;
+  return family;
+}
+
+function addOrbitToFamily(family, points, center, alpha = 1) {
+  const c = family.color;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i], p1 = points[i + 1];
+    family.positions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+    family.centers.push(center.x, center.y, center.z, center.x, center.y, center.z);
+    family.colors.push(c.r, c.g, c.b, c.r, c.g, c.b);
+    family.alphas.push(alpha, alpha);
+  }
+}
+
+function finalizeLineFamily(family) {
+  if (family.positions.length === 0) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(family.positions, 3));
+  geo.setAttribute('aCenter', new THREE.Float32BufferAttribute(family.centers, 3));
+  geo.setAttribute('aColor', new THREE.Float32BufferAttribute(family.colors, 3));
+  geo.setAttribute('aAlpha', new THREE.Float32BufferAttribute(family.alphas, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSpan: { value: 1.0 },
+      uOpacity: { value: 0.0 }
+    },
+    vertexShader: `
+      attribute vec3 aCenter;
+      attribute vec3 aColor;
+      attribute float aAlpha;
+      uniform float uSpan;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec3 p = aCenter + (position - aCenter) * uSpan;
+        vColor = aColor;
+        vAlpha = aAlpha;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        gl_FragColor = vec4(vColor, vAlpha * uOpacity);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const mesh = new THREE.LineSegments(geo, mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  family.mesh = mesh;
+  family.material = mat;
+}
+
+// ---------------------------------------------------------------------------
+// Satellite data
+// ---------------------------------------------------------------------------
+const satellitesByFamily = {
+  lunar: [], imaging: [], cycler: [], c1: [], c2: [], d1d2: [], d3d4: [], d5: [], starlink: []
+};
+
+// --- A. Lunar constellation (288 total: 278 main + 10 imaging) --------------
+const lunarFamily = createLineFamily('lunar', COLORS.lunar, 0.32);
+const imagingFamily = createLineFamily('imaging', COLORS.imaging, 0.45);
+
+const lunarShells = [
+  { alt: 300, count: 28, inc: 90, active: true },
+  { alt: 450, count: 28, inc: 85, active: true },
+  { alt: 600, count: 28, inc: 80, active: true },
+  { alt: 750, count: 28, inc: 75, active: true },
+  { alt: 900, count: 28, inc: 70, active: false },
+  { alt: 1050, count: 28, inc: 65, active: false },
+  { alt: 1200, count: 28, inc: 60, active: false },
+  { alt: 1350, count: 28, inc: 55, active: false },
+  { alt: 1500, count: 28, inc: 50, active: false },
+  { alt: 1800, count: 26, inc: 90, active: false }
+];
+const PLANES = 6;
+
+for (let si = 0; si < lunarShells.length; si++) {
+  const shell = lunarShells[si];
+  const r = MOON_R * (1 + shell.alt / 1737);
+  const period = 18 + (shell.alt / 1800) * 10;
+  const omega = TAU / period;
+  const alpha = shell.active ? 1.0 : 0.35;
+
+  for (let p = 0; p < PLANES; p++) {
+    const raan = (p / PLANES) * TAU + si * 0.13;
+    const inc = THREE.MathUtils.clamp((shell.inc + (p - (PLANES - 1) / 2) * 1.5) * DEG, 50 * DEG, 90 * DEG);
+    const points = [];
+    for (let k = 0; k <= 96; k++) {
+      const u = (k / 96) * TAU;
+      const pos = new THREE.Vector3();
+      lunarPositionInto(r, inc, raan, u, MOON_POS, pos);
+      points.push(pos);
+    }
+    addOrbitToFamily(lunarFamily, points, MOON_POS, alpha);
+  }
+
+  for (let p = 0; p < PLANES; p++) {
+    const n = Math.floor(shell.count / PLANES) + (p < shell.count % PLANES ? 1 : 0);
+    const raan = (p / PLANES) * TAU + si * 0.13;
+    const inc = THREE.MathUtils.clamp((shell.inc + (p - (PLANES - 1) / 2) * 1.5) * DEG, 50 * DEG, 90 * DEG);
+    for (let s = 0; s < n; s++) {
+      satellitesByFamily.lunar.push({
+        family: 'lunar',
+        center: MOON_POS,
+        r, inc, raan,
+        u0: (s / n) * TAU + p * 0.37 + si * 0.11,
+        omega,
+        size: shell.active ? 0.055 : 0.04,
+        color: new THREE.Color(COLORS.lunar).multiplyScalar(shell.active ? 1.0 : 0.45),
+        alpha: shell.active ? 1.0 : 0.5,
+        currentPos: new THREE.Vector3()
+      });
+    }
+  }
+}
+
+// Imaging shell: 10 satellites below 300 km
+{
+  const alt = 250;
+  const r = MOON_R * (1 + alt / 1737);
+  const omega = TAU / 16;
+  const planes = 2;
+  for (let p = 0; p < planes; p++) {
+    const raan = p * Math.PI + 0.3;
+    const inc = 88 * DEG;
+    const points = [];
+    for (let k = 0; k <= 96; k++) {
+      const u = (k / 96) * TAU;
+      const pos = new THREE.Vector3();
+      lunarPositionInto(r, inc, raan, u, MOON_POS, pos);
+      points.push(pos);
+    }
+    addOrbitToFamily(imagingFamily, points, MOON_POS, 1.0);
+    for (let s = 0; s < 5; s++) {
+      satellitesByFamily.imaging.push({
+        family: 'imaging',
+        center: MOON_POS,
+        r, inc, raan,
+        u0: (s / 5) * TAU + p * 0.5,
+        omega,
+        size: 0.06,
+        color: new THREE.Color(COLORS.imaging),
+        alpha: 1.0,
+        currentPos: new THREE.Vector3()
+      });
+    }
+  }
+}
+finalizeLineFamily(lunarFamily);
+finalizeLineFamily(imagingFamily);
+
+// --- B. Cislunar cyclers (48) ----------------------------------------------
+const cyclerFamily = createLineFamily('cycler', COLORS.cycler, 0.32);
+const CYCLER_ORBITS = 8;
+const SATS_PER_CYCLER = 6;
+const earthCenter = new THREE.Vector3(0, 0, 0);
+
+for (let o = 0; o < CYCLER_ORBITS; o++) {
+  const rp = 1.45 + (o % 3) * 0.12;
+  const ra = 7.7 + (o % 4) * 0.07;
+  const a = (rp + ra) / 2;
+  const e = (ra - rp) / (ra + rp);
+  const inc = (15 + (o % 5) * 5) * DEG;
+  const raan = (o - (CYCLER_ORBITS - 1) / 2) * 7 * DEG;
+  const omega = TAU / 90;
+
+  const points = [];
+  for (let k = 0; k <= 256; k++) {
+    const E = (k / 256) * TAU;
+    const pos = new THREE.Vector3();
+    orbitPositionInto(a, e, E, inc, raan, earthCenter, -1, pos);
+    points.push(pos);
+  }
+  addOrbitToFamily(cyclerFamily, points, earthCenter, 1.0);
+
+  for (let s = 0; s < SATS_PER_CYCLER; s++) {
+    satellitesByFamily.cycler.push({
+      family: 'cycler',
+      center: earthCenter,
+      a, e, inc, raan, perigeeSign: -1,
+      phase: (s / SATS_PER_CYCLER) * TAU + o * 0.4,
+      omega,
+      size: 0.055,
+      color: new THREE.Color(COLORS.cycler),
+      alpha: 1.0,
+      currentPos: new THREE.Vector3()
+    });
+  }
+}
+finalizeLineFamily(cyclerFamily);
+
+// --- C1. Near-geosynchronous relays (32) -----------------------------------
+const c1Family = createLineFamily('c1', COLORS.c1, 0.32);
+const c1Inc = [15, 30, 45, 62];
+const c1R = 2.6;
+
+for (let i = 0; i < 4; i++) {
+  const inc = c1Inc[i] * DEG;
+  const raan = i * 0.7;
+  const points = [];
+  for (let k = 0; k <= 128; k++) {
+    const E = (k / 128) * TAU;
+    const pos = new THREE.Vector3();
+    orbitPositionInto(c1R, 0, E, inc, raan, earthCenter, 1, pos);
+    points.push(pos);
+  }
+  addOrbitToFamily(c1Family, points, earthCenter, 1.0);
+
+  for (let s = 0; s < 8; s++) {
+    satellitesByFamily.c1.push({
+      family: 'c1',
+      center: earthCenter,
+      a: c1R, e: 0, inc, raan, perigeeSign: 1,
+      phase: (s / 8) * TAU + i * 0.5,
+      omega: TAU / 80,
+      size: 0.05,
+      color: new THREE.Color(COLORS.c1),
+      alpha: 1.0,
+      currentPos: new THREE.Vector3()
+    });
+  }
+}
+finalizeLineFamily(c1Family);
+
+// --- C2. Super-synchronous relays (84) -------------------------------------
+const c2Family = createLineFamily('c2', COLORS.c2, 0.32);
+const c2Rings = [
+  { r: 3.8, inc: 15, raan: 0.2 },
+  { r: 4.0, inc: 25, raan: 1.1 },
+  { r: 4.8, inc: 35, raan: 2.0 },
+  { r: 5.0, inc: 20, raan: 2.8 }
+];
+
+for (let i = 0; i < c2Rings.length; i++) {
+  const { r, inc, raan } = c2Rings[i];
+  const points = [];
+  for (let k = 0; k <= 160; k++) {
+    const E = (k / 160) * TAU;
+    const pos = new THREE.Vector3();
+    orbitPositionInto(r, 0, E, inc * DEG, raan, earthCenter, 1, pos);
+    points.push(pos);
+  }
+  addOrbitToFamily(c2Family, points, earthCenter, 1.0);
+
+  for (let s = 0; s < 12; s++) {
+    satellitesByFamily.c2.push({
+      family: 'c2',
+      center: earthCenter,
+      a: r, e: 0, inc: inc * DEG, raan, perigeeSign: 1,
+      phase: (s / 12) * TAU + i * 0.3,
+      omega: TAU / 110,
+      size: 0.05,
+      color: new THREE.Color(COLORS.c2),
+      alpha: 1.0,
+      currentPos: new THREE.Vector3()
+    });
+  }
+}
+
+const c2Ellipses = [
+  { rp: 5.2, ra: 6.2, inc: 15, raan: 0.5 },
+  { rp: 5.4, ra: 6.4, inc: 25, raan: 1.4 },
+  { rp: 5.6, ra: 6.0, inc: 35, raan: 2.3 },
+  { rp: 5.3, ra: 6.3, inc: 20, raan: 3.2 }
+];
+
+for (let i = 0; i < c2Ellipses.length; i++) {
+  const { rp, ra, inc, raan } = c2Ellipses[i];
+  const a = (rp + ra) / 2;
+  const e = (ra - rp) / (ra + rp);
+  const points = [];
+  for (let k = 0; k <= 192; k++) {
+    const E = (k / 192) * TAU;
+    const pos = new THREE.Vector3();
+    orbitPositionInto(a, e, E, inc * DEG, raan, earthCenter, 1, pos);
+    points.push(pos);
+  }
+  addOrbitToFamily(c2Family, points, earthCenter, 1.0);
+
+  for (let s = 0; s < 9; s++) {
+    satellitesByFamily.c2.push({
+      family: 'c2',
+      center: earthCenter,
+      a, e, inc: inc * DEG, raan, perigeeSign: 1,
+      phase: (s / 9) * TAU + i * 0.7,
+      omega: TAU / 120,
+      size: 0.05,
+      color: new THREE.Color(COLORS.c2),
+      alpha: 1.0,
+      currentPos: new THREE.Vector3()
+    });
+  }
+}
+finalizeLineFamily(c2Family);
+
+// --- D1/D2. L1 / L2 halo & Lissajous (20) ----------------------------------
+const d1d2Family = createLineFamily('d1d2', COLORS.d1d2, 0.35);
+const d1d2Centers = [L1_POS, L2_POS];
+
+for (let l = 0; l < 2; l++) {
+  const center = d1d2Centers[l];
+  for (let loop = 0; loop < 2; loop++) {
+    const loopData = {
+      a: 0.35 + loop * 0.08,
+      b: 0.22 + loop * 0.05,
+      tilt: (30 + loop * 15) * DEG,
+      rot: loop * 0.8
+    };
+    const points = [];
+    for (let k = 0; k <= 128; k++) {
+      const u = (k / 128) * TAU;
+      const pos = new THREE.Vector3();
+      loopPositionInto(loopData, u, center, pos);
+      points.push(pos);
+    }
+    addOrbitToFamily(d1d2Family, points, center, 1.0);
+
+    for (let s = 0; s < 5; s++) {
+      satellitesByFamily.d1d2.push({
+        family: 'd1d2',
+        center,
+        loop: loopData,
+        phase: (s / 5) * TAU + loop * 0.9 + l * 0.4,
+        omega: TAU / 55,
+        size: 0.05,
+        color: new THREE.Color(COLORS.d1d2),
+        alpha: 1.0,
+        currentPos: new THREE.Vector3()
+      });
+    }
+  }
+}
+finalizeLineFamily(d1d2Family);
+
+// --- D3/D4. L4 / L5 short-period family (86) -------------------------------
+const d3d4Family = createLineFamily('d3d4', COLORS.d3d4, 0.35);
+const d3d4Centers = [L4_POS, L5_POS];
+
+for (let l = 0; l < 2; l++) {
+  const center = d3d4Centers[l];
+  for (let loop = 0; loop < 3; loop++) {
+    const loopData = {
+      a: 0.45 + loop * 0.08,
+      b: 0.28 + loop * 0.05,
+      tilt: (20 + loop * 25) * DEG,
+      rot: loop * 1.1 + l * 0.5
+    };
+    const points = [];
+    for (let k = 0; k <= 128; k++) {
+      const u = (k / 128) * TAU;
+      const pos = new THREE.Vector3();
+      loopPositionInto(loopData, u, center, pos);
+      points.push(pos);
+    }
+    addOrbitToFamily(d3d4Family, points, center, 1.0);
+
+    const n = loop === 0 ? 15 : 14;
+    for (let s = 0; s < n; s++) {
+      satellitesByFamily.d3d4.push({
+        family: 'd3d4',
+        center,
+        loop: loopData,
+        phase: (s / n) * TAU + loop * 0.7 + l * 0.3,
+        omega: TAU / 75,
+        size: 0.05,
+        color: new THREE.Color(COLORS.d3d4),
+        alpha: 1.0,
+        currentPos: new THREE.Vector3()
+      });
+    }
+  }
+}
+finalizeLineFamily(d3d4Family);
+
+// --- D5. Lunar distant retrograde orbits (47) ------------------------------
+const d5Family = createLineFamily('d5', COLORS.d5, 0.32);
+const d5Loops = [
+  { a: 1.15, b: 0.55, tilt: 25 * DEG, rot: 0.2 },
+  { a: 1.35, b: 0.65, tilt: 55 * DEG, rot: 1.1 },
+  { a: 1.25, b: 0.75, tilt: 80 * DEG, rot: 2.0 },
+  { a: 1.45, b: 0.5, tilt: 40 * DEG, rot: 2.8 }
+];
+const d5Counts = [12, 12, 11, 12];
+
+for (let i = 0; i < d5Loops.length; i++) {
+  const loopData = d5Loops[i];
+  const points = [];
+  for (let k = 0; k <= 160; k++) {
+    const u = (k / 160) * TAU;
+    const pos = new THREE.Vector3();
+    loopPositionInto(loopData, u, MOON_POS, pos);
+    points.push(pos);
+  }
+  addOrbitToFamily(d5Family, points, MOON_POS, 1.0);
+
+  const n = d5Counts[i];
+  for (let s = 0; s < n; s++) {
+    satellitesByFamily.d5.push({
+      family: 'd5',
+      center: MOON_POS,
+      loop: loopData,
+      phase: (s / n) * TAU + i * 0.6,
+      omega: -TAU / 45, // retrograde
+      size: 0.05,
+      color: new THREE.Color(COLORS.d5),
+      alpha: 1.0,
+      currentPos: new THREE.Vector3()
+    });
+  }
+}
+finalizeLineFamily(d5Family);
+
+// --- Starlink LEO shell (optical backhaul) ---------------------------------
+const starlinkFamily = createLineFamily('starlink', COLORS.starlink, 0.18);
+const starlinkCenter = new THREE.Vector3(0, 0, 0);
+
+{
+  const points = [];
+  for (let k = 0; k <= 128; k++) {
+    const u = (k / 128) * TAU;
+    points.push(new THREE.Vector3(STARLINK_R * Math.cos(u), 0, STARLINK_R * Math.sin(u)));
+  }
+  addOrbitToFamily(starlinkFamily, points, starlinkCenter, 1.0);
+}
+finalizeLineFamily(starlinkFamily);
+
+const STARLINK_COUNT = 240;
+for (let i = 0; i < STARLINK_COUNT; i++) {
+  satellitesByFamily.starlink.push({
+    family: 'starlink',
+    center: starlinkCenter,
+    a: STARLINK_R, e: 0,
+    inc: Math.random() * Math.PI,
+    raan: Math.random() * TAU,
+    perigeeSign: 1,
+    phase: Math.random() * TAU,
+    omega: TAU / (40 + Math.random() * 20),
+    size: 0.03,
+    color: new THREE.Color(COLORS.starlink),
+    alpha: 0.8,
+    currentPos: new THREE.Vector3()
+  });
+}
+
+// Bright optical terminals
+const starlinkLinkSat = satellitesByFamily.starlink[10];
+starlinkLinkSat.color.set(0x9ff6ff);
+starlinkLinkSat.size = 0.055;
+starlinkLinkSat.alpha = 1.0;
+const starlinkLinkSat2 = satellitesByFamily.starlink[80];
+starlinkLinkSat2.color.set(0x9ff6ff);
+starlinkLinkSat2.size = 0.055;
+starlinkLinkSat2.alpha = 1.0;
+const c1LinkSat = satellitesByFamily.c1[10];
+
+// ---------------------------------------------------------------------------
+// Satellite point clouds
+// ---------------------------------------------------------------------------
+const familyPoints = {};
+
+function buildPointsFamily(name, sats) {
+  if (sats.length === 0) return;
+  const count = sats.length;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const alphas = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const s = sats[i];
+    colors[i * 3] = s.color.r;
+    colors[i * 3 + 1] = s.color.g;
+    colors[i * 3 + 2] = s.color.b;
+    sizes[i] = s.size;
+    alphas[i] = s.alpha;
+    positions[i * 3] = s.currentPos.x;
+    positions[i * 3 + 1] = s.currentPos.y;
+    positions[i * 3 + 2] = s.currentPos.z;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uScale: { value: 1000 },
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uOpacity: { value: 1.0 }
+    },
+    vertexShader: `
+      attribute vec3 aColor;
+      attribute float aSize;
+      attribute float aAlpha;
+      uniform float uScale;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vColor = aColor;
+        vAlpha = aAlpha;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(aSize * uScale / -mv.z, 1.5 * uPixelRatio, 10.0 * uPixelRatio);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        float core = 1.0 - smoothstep(0.0, 0.18, d);
+        float halo = 1.0 - smoothstep(0.0, 0.5, d);
+        float alpha = (halo * 0.55 + core * 0.8) * vAlpha * uOpacity;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(vColor * (1.0 + core * 0.8), alpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: true
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  familyPoints[name] = {
+    name,
+    sats,
+    geometry: geo,
+    material: mat,
+    positionArray: positions,
+    positionAttr: posAttr
+  };
+}
+
+for (const name of Object.keys(satellitesByFamily)) {
+  buildPointsFamily(name, satellitesByFamily[name]);
+}
+
+// ---------------------------------------------------------------------------
+// Links: optical ISL + RF TT&C beams
+// ---------------------------------------------------------------------------
+const linksGroup = new THREE.Group();
+scene.add(linksGroup);
+const beamMeshes = [];
+
+function createBeam(color, radius, opacity, speed) {
+  const geo = new THREE.CylinderGeometry(radius, radius, 1, 8, 1, true);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(color) },
+      uOpacity: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uSpeed: { value: speed }
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      uniform float uSpeed;
+      varying vec2 vUv;
+      void main() {
+        float t = fract(vUv.y * 2.0 - uTime * uSpeed);
+        float pulse = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.12, 0.25, t));
+        float base = 0.18;
+        float alpha = (base + pulse) * uOpacity;
+        gl_FragColor = vec4(uColor * (1.0 + pulse * 2.0), alpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.opacity = opacity;
+  linksGroup.add(mesh);
+  beamMeshes.push(mesh);
+  return mesh;
+}
+
+const opticalBeam1 = createBeam(COLORS.optical, 0.025, 1.0, 0.45);
+const opticalBeam2 = createBeam(COLORS.optical, 0.018, 0.8, 0.35);
+const rfBeam1 = createBeam(COLORS.rf, 0.015, 0.7, 0.25);
+const rfBeam2 = createBeam(0xf472b6, 0.012, 0.6, 0.2);
+
+const relayGlow1 = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture,
+  color: 0x9ff6ff,
+  blending: THREE.AdditiveBlending,
+  transparent: true,
+  depthWrite: false
+}));
+relayGlow1.scale.set(0.18, 0.18, 1);
+relayGlow1.position.copy(MOON_POS).add(new THREE.Vector3(-MOON_R * 1.02, 0.08, 0));
+scene.add(relayGlow1);
+
+const relayGlow2 = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture,
+  color: 0x9ff6ff,
+  blending: THREE.AdditiveBlending,
+  transparent: true,
+  depthWrite: false
+}));
+relayGlow2.scale.set(0.12, 0.12, 1);
+relayGlow2.position.copy(MOON_POS).add(new THREE.Vector3(-MOON_R * 1.02, -0.08, 0.05));
+scene.add(relayGlow2);
+
+const _start = new THREE.Vector3();
+const _end = new THREE.Vector3();
+const _mid = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _beamOffset2 = new THREE.Vector3(-MOON_R * 1.02, -0.08, 0.05);
+
+function updateBeam(mesh, start, end) {
+  _mid.copy(start).add(end).multiplyScalar(0.5);
+  _dir.copy(end).sub(start);
+  const len = _dir.length();
+  if (len < 0.001) return;
+  mesh.position.copy(_mid);
+  mesh.quaternion.setFromUnitVectors(_up, _dir.normalize());
+  mesh.scale.set(1, len, 1);
+}
+
+// ---------------------------------------------------------------------------
+// HTML labels
+// ---------------------------------------------------------------------------
+const labels = [];
+
+function addLabel(text, className, anchor, layer = null) {
+  const el = document.createElement('div');
+  el.className = 'label ' + className;
+  el.textContent = text;
+  labelsEl.appendChild(el);
+  labels.push({ el, anchor, layer });
+}
+
+addLabel('EARTH', 'label-earth', new THREE.Vector3(0, EARTH_R * 1.15, 0));
+addLabel('MOON', 'label-moon', new THREE.Vector3(MOON_POS.x, MOON_POS.y + MOON_R * 1.15, 0));
+addLabel('L1', 'label-lpoint', new THREE.Vector3(L1_POS.x, L1_POS.y + 0.18, L1_POS.z), 'cislunar');
+addLabel('L2', 'label-lpoint', new THREE.Vector3(L2_POS.x, L2_POS.y + 0.18, L2_POS.z), 'cislunar');
+addLabel('L4', 'label-lpoint', new THREE.Vector3(L4_POS.x, L4_POS.y + 0.18, L4_POS.z), 'cislunar');
+addLabel('L5', 'label-lpoint', new THREE.Vector3(L5_POS.x, L5_POS.y + 0.18, L5_POS.z), 'cislunar');
+addLabel('STARLINK LEO', 'label-starlink', new THREE.Vector3(0, STARLINK_R * 1.05, 0), 'starlink');
+addLabel('SOUTH POLE', 'label-pole', new THREE.Vector3(MOON_POS.x, MOON_POS.y - MOON_R * 1.15, MOON_POS.z), 'southPole');
+addLabel('LUNAR · 288', 'label-lunar', new THREE.Vector3(MOON_POS.x, MOON_POS.y, MOON_POS.z + MOON_R * 1.8), 'lunar');
+addLabel('CISLUNAR · 317', 'label-cislunar', new THREE.Vector3(4.3, 0.5, 0), 'cislunar');
+
+const _labelMid = new THREE.Vector3();
+const _labelStart = new THREE.Vector3();
+const _labelEnd = new THREE.Vector3();
+const _labelOffset1 = new THREE.Vector3(-MOON_R * 1.02, 0.08, 0);
+const _labelOffset2 = new THREE.Vector3(-MOON_R * 1.02, -0.05, 0.1);
+
+addLabel('OPTICAL ISL', 'label-optical', () => {
+  _labelStart.copy(MOON_POS).add(_labelOffset1);
+  _labelMid.copy(_labelStart).add(starlinkLinkSat.currentPos).multiplyScalar(0.5);
+  return _labelMid;
+}, 'links');
+
+addLabel('RF TT&C', 'label-rf', () => {
+  _labelStart.copy(MOON_POS).add(_labelOffset2);
+  earthSurfacePoint(_labelStart, _labelEnd);
+  _labelMid.copy(_labelStart).add(_labelEnd).multiplyScalar(0.5);
+  return _labelMid;
+}, 'links');
+
+// ---------------------------------------------------------------------------
+// Camera / flow state
+// ---------------------------------------------------------------------------
+const KEYFRAMES = {
+  lunar: {
+    target: MOON_POS.clone(),
+    position: MOON_POS.clone().add(new THREE.Vector3(2.4, -0.8, 1.2)),
+    layers: {
+      lunar: 1, imaging: 1, cycler: 0.03, c1: 0.03, c2: 0.03,
+      d1d2: 0.03, d3d4: 0.03, d5: 0.35, starlink: 0.03,
+      links: 0, cislunar: 0.03, southPole: 1
+    }
+  },
+  cislunar: {
+    target: new THREE.Vector3(4.3, 0, 0),
+    position: new THREE.Vector3(6.3, 9, 15),
+    layers: {
+      lunar: 0.55, imaging: 0.55, cycler: 1, c1: 1, c2: 1,
+      d1d2: 1, d3d4: 1, d5: 0.8, starlink: 1,
+      links: 1, cislunar: 1, southPole: 0.15
+    }
+  }
+};
+
+// Phase mapping: 0 = cislunar (Flow 1), 1 = lunar (Flow 2)
+const PHASE_KEYFRAME = { 0: 'cislunar', 1: 'lunar' };
+const PHASE_SPAN = { 0: 0.5, 1: 0.8 };
+const PHASE_DWELL = { 0: 9, 1: 7 };
+const PHASE_ZOOM = { 0: 1 / 1.5, 1: 1.0 };
+const KEYFRAME_PHASE = { cislunar: 0, lunar: 1 };
+
+const flow = {
+  phase: 0,
+  state: 'dwell',
+  timer: 0,
+  duration: PHASE_DWELL[0],
+  manual: false,
+  transition: null
+};
+
+let layerOpacity = { ...KEYFRAMES.cislunar.layers };
+let camTarget = new THREE.Vector3();
+let camPos = new THREE.Vector3();
+const spherical = { radius: 3, theta: 0, phi: 1.0 };
+let span = PHASE_SPAN[0];
+let moveSliderValue = 50;
+
+const _tmpVec = new THREE.Vector3();
+const _tmpVec2 = new THREE.Vector3();
+
+function getKeyframe(name) {
+  const base = KEYFRAMES[name];
+  const radius = name === 'lunar' ? 0.8 : 8.5;
+  const zoomFactor = PHASE_ZOOM[KEYFRAME_PHASE[name]] ?? 1.0;
+  const dist = fitDistance(radius, camera.fov, camera.aspect) * (name === 'lunar' ? 1.15 : 1.1) * zoomFactor;
+  const dir = base.position.clone().sub(base.target).normalize();
+  const position = base.target.clone().addScaledVector(dir, dist);
+  return {
+    target: base.target.clone(),
+    position,
+    layers: base.layers
+  };
+}
+
+function syncSphericalFromCamera() {
+  const offset = _tmpVec.copy(camPos).sub(camTarget);
+  spherical.radius = offset.length();
+  spherical.phi = Math.acos(THREE.MathUtils.clamp(offset.y / spherical.radius, -1, 1));
+  spherical.theta = Math.atan2(offset.z, offset.x);
+}
+
+function applySpherical() {
+  const sinPhi = Math.sin(spherical.phi);
+  camPos.set(
+    camTarget.x + spherical.radius * sinPhi * Math.cos(spherical.theta),
+    camTarget.y + spherical.radius * Math.cos(spherical.phi),
+    camTarget.z + spherical.radius * sinPhi * Math.sin(spherical.theta)
+  );
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+  camera.updateMatrixWorld();
+}
+
+function updateSlidersFromSpherical() {
+  const zoomVal = Math.round(100 * Math.log(spherical.radius / 60) / Math.log(0.01));
+  const z = THREE.MathUtils.clamp(zoomVal, 0, 100);
+  if (zoomSlider.value != z) zoomSlider.value = z;
+  const tiltVal = Math.round((spherical.phi - 0.08) / (1.5 - 0.08) * 100);
+  const t = THREE.MathUtils.clamp(tiltVal, 0, 100);
+  if (tiltSlider.value != t) tiltSlider.value = t;
+}
+
+function setCameraToKeyframe(name) {
+  const kf = getKeyframe(name);
+  camTarget.copy(kf.target);
+  camPos.copy(kf.position);
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+  camera.updateMatrixWorld();
+  syncSphericalFromCamera();
+  updateSlidersFromSpherical();
+}
+
+function takeManualControl() {
+  if (!flow.manual) {
+    flow.manual = true;
+    syncSphericalFromCamera();
+    updateFlowUI();
+  }
+}
+
+function startTransition(toPhase, duration, resume = false) {
+  const targetPhase = resume ? flow.phase : toPhase;
+  const kf = getKeyframe(PHASE_KEYFRAME[targetPhase]);
+  flow.transition = {
+    fromPhase: flow.phase,
+    toPhase: targetPhase,
+    p0: camPos.clone(),
+    p1: kf.position.clone(),
+    target0: camTarget.clone(),
+    target1: kf.target.clone(),
+    layers0: { ...layerOpacity },
+    layers1: { ...kf.layers },
+    span0: span,
+    span1: PHASE_SPAN[targetPhase],
+    duration,
+    resume
+  };
+  flow.state = 'transition';
+  flow.timer = 0;
+  flow.manual = false;
+  moveSlider.value = 50;
+  moveSliderValue = 50;
+  updateFlowUI();
+}
+
+function updateFlow(dt) {
+  if (flow.manual) return;
+  flow.timer += dt;
+
+  if (flow.state === 'dwell') {
+    if (flow.timer >= flow.duration) {
+      startTransition(1 - flow.phase, 2.5, false);
+      return;
+    }
+    const kf = getKeyframe(PHASE_KEYFRAME[flow.phase]);
+    camTarget.copy(kf.target);
+    camPos.copy(kf.position);
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
+    camera.updateMatrixWorld();
+    syncSphericalFromCamera();
+    updateSlidersFromSpherical();
+    for (const key of Object.keys(layerOpacity)) {
+      layerOpacity[key] = kf.layers[key] ?? 0;
+    }
+  } else if (flow.state === 'transition' && flow.transition) {
+    const tr = flow.transition;
+    const k = Math.min(1, flow.timer / tr.duration);
+    const e = easeInOutCubic(k);
+
+    const p0 = tr.p0, p1 = tr.p1;
+    const mid = _tmpVec.copy(p0).lerp(p1, 0.5);
+    mid.y += Math.min(3.0, p0.distanceTo(p1) * 0.25);
+    const oneMinus = 1 - e;
+    camPos.set(
+      oneMinus * oneMinus * p0.x + 2 * oneMinus * e * mid.x + e * e * p1.x,
+      oneMinus * oneMinus * p0.y + 2 * oneMinus * e * mid.y + e * e * p1.y,
+      oneMinus * oneMinus * p0.z + 2 * oneMinus * e * mid.z + e * e * p1.z
+    );
+    camTarget.lerpVectors(tr.target0, tr.target1, e);
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
+    camera.updateMatrixWorld();
+
+    for (const key of Object.keys(layerOpacity)) {
+      const a = tr.layers0[key] ?? 0;
+      const b = tr.layers1[key] ?? 0;
+      layerOpacity[key] = a + (b - a) * e;
+    }
+
+    span = tr.span0 + (tr.span1 - tr.span0) * e;
+    const spanValue = Math.round((span - 0.5) * 100);
+    if (spanSlider.value != spanValue) spanSlider.value = spanValue;
+
+    syncSphericalFromCamera();
+    updateSlidersFromSpherical();
+
+    if (k >= 1) {
+      flow.phase = tr.toPhase;
+      flow.state = 'dwell';
+      flow.timer = 0;
+      flow.duration = PHASE_DWELL[flow.phase];
+      span = tr.span1;
+      spanSlider.value = Math.round((span - 0.5) * 100);
+      flow.transition = null;
+      updateFlowUI();
+    }
+  }
+}
+
+function updateFlowUI() {
+  const displayPhase = (flow.state === 'transition' && flow.transition && !flow.manual)
+    ? flow.transition.toPhase
+    : flow.phase;
+  flowTitleEl.textContent = displayPhase === 0 ? 'FLOW 1 · CISLUNAR + LASER' : 'FLOW 2 · LUNAR ORBIT';
+
+  let stateText = 'AUTO FLOW';
+  if (flow.manual) stateText = 'MANUAL CONTROL';
+  else if (flow.state === 'transition') stateText = 'TRANSITION';
+  flowStateEl.textContent = stateText;
+  flowStateEl.classList.toggle('manual', flow.manual);
+
+  const activePhase = flow.manual
+    ? flow.phase
+    : (flow.state === 'transition' && flow.transition ? flow.transition.toPhase : flow.phase);
+
+  document.querySelectorAll('.legend-row').forEach(row => {
+    const fam = row.dataset.family;
+    let active = false;
+    if (activePhase === 0) active = ['cycler', 'c1', 'c2', 'd1d2', 'd3d4', 'd5', 'starlink'].includes(fam);
+    else active = fam === 'lunar';
+    row.classList.toggle('active', active);
+  });
+}
+
+function updateFlowProgress() {
+  let progress = 0;
+  if (flow.state === 'transition' && flow.transition) {
+    progress = flow.timer / flow.transition.duration;
+  } else {
+    progress = flow.timer / flow.duration;
+  }
+  flowBarEl.style.width = `${THREE.MathUtils.clamp(progress, 0, 1) * 100}%`;
+}
+
+// ---------------------------------------------------------------------------
+// Satellite position update
+// ---------------------------------------------------------------------------
+const _satPos = new THREE.Vector3();
+
+function updateSatellites(t, spanValue) {
+  for (const name of Object.keys(familyPoints)) {
+    const family = familyPoints[name];
+    const arr = family.positionArray;
+    const sats = family.sats;
+
+    for (let i = 0; i < sats.length; i++) {
+      const s = sats[i];
+
+      if (s.family === 'lunar' || s.family === 'imaging') {
+        const u = s.u0 + s.omega * t;
+        lunarPositionInto(s.r, s.inc, s.raan, u, s.center, _satPos);
+      } else if (s.family === 'cycler' || s.family === 'c1' || s.family === 'c2' || s.family === 'starlink') {
+        const M = s.phase + s.omega * t;
+        const E = solveKepler(M, s.e);
+        orbitPositionInto(s.a, s.e, E, s.inc, s.raan, s.center, s.perigeeSign, _satPos);
+      } else {
+        const u = s.phase + s.omega * t;
+        loopPositionInto(s.loop, u, s.center, _satPos);
+      }
+
+      const x = s.center.x + (_satPos.x - s.center.x) * spanValue;
+      const y = s.center.y + (_satPos.y - s.center.y) * spanValue;
+      const z = s.center.z + (_satPos.z - s.center.z) * spanValue;
+
+      arr[i * 3] = x;
+      arr[i * 3 + 1] = y;
+      arr[i * 3 + 2] = z;
+      s.currentPos.set(x, y, z);
+    }
+
+    family.positionAttr.needsUpdate = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Link update
+// ---------------------------------------------------------------------------
+function updateLinks(t) {
+  // Optical ISL 1: Moon limb → Starlink LEO terminal
+  _start.copy(MOON_POS).add(_labelOffset1);
+  _end.copy(starlinkLinkSat.currentPos);
+  updateBeam(opticalBeam1, _start, _end);
+
+  // Optical ISL 2: Moon limb → second Starlink terminal
+  _start.copy(MOON_POS).add(_beamOffset2);
+  _end.copy(starlinkLinkSat2.currentPos);
+  updateBeam(opticalBeam2, _start, _end);
+
+  // RF TT&C 1: Moon limb → Earth surface (S-band)
+  _start.copy(MOON_POS).add(_labelOffset2);
+  earthSurfacePoint(_start, _end);
+  updateBeam(rfBeam1, _start, _end);
+
+  // RF TT&C 2: C1 relay → Earth surface (Ka-band)
+  _start.copy(c1LinkSat.currentPos);
+  earthSurfacePoint(_start, _end);
+  updateBeam(rfBeam2, _start, _end);
+
+  for (const mesh of beamMeshes) {
+    mesh.material.uniforms.uTime.value = t;
+    mesh.material.uniforms.uOpacity.value = layerOpacity.links * mesh.userData.opacity;
+  }
+  relayGlow1.material.opacity = layerOpacity.links;
+  relayGlow2.material.opacity = layerOpacity.links;
+}
+
+// ---------------------------------------------------------------------------
+// Label update
+// ---------------------------------------------------------------------------
+const _labelPos = new THREE.Vector3();
+const _camSpace = new THREE.Vector3();
+
+function updateLabels() {
+  for (const l of labels) {
+    const pos = typeof l.anchor === 'function' ? l.anchor() : l.anchor;
+    _camSpace.copy(pos).applyMatrix4(camera.matrixWorldInverse);
+    const inFront = _camSpace.z < -0.1;
+    const op = l.layer ? layerOpacity[l.layer] : 1;
+
+    if (!inFront || op < 0.05) {
+      l.el.style.display = 'none';
+      continue;
+    }
+
+    _labelPos.copy(pos).project(camera);
+    const x = (_labelPos.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-_labelPos.y * 0.5 + 0.5) * window.innerHeight;
+    l.el.style.display = 'block';
+    l.el.style.left = x + 'px';
+    l.el.style.top = y + 'px';
+    l.el.style.opacity = op.toFixed(3);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Point scale / resize
+// ---------------------------------------------------------------------------
+function updatePointScale() {
+  const h = window.innerHeight * renderer.getPixelRatio();
+  const scale = h / (2 * Math.tan(camera.fov * DEG / 2));
+  for (const family of Object.values(familyPoints)) {
+    family.material.uniforms.uScale.value = scale;
+    family.material.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+  }
+  if (starMaterial) {
+    starMaterial.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+  }
+}
+
+function onResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  updatePointScale();
+
+  if (!flow.manual) {
+    if (flow.state === 'transition' && flow.transition) {
+      const kf = getKeyframe(PHASE_KEYFRAME[flow.transition.toPhase]);
+      flow.transition.p1.copy(kf.position);
+      flow.transition.target1.copy(kf.target);
+    } else {
+      setCameraToKeyframe(PHASE_KEYFRAME[flow.phase]);
+    }
+  }
+}
+window.addEventListener('resize', onResize);
+
+// ---------------------------------------------------------------------------
+// Controls: pointer + wheel + sliders
+// ---------------------------------------------------------------------------
+let dragMode = null;
+let lastPointer = { x: 0, y: 0 };
+
+canvas.addEventListener('pointerdown', (e) => {
+  dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+  lastPointer.x = e.clientX;
+  lastPointer.y = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+  takeManualControl();
+  e.preventDefault();
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragMode) return;
+  const dx = e.clientX - lastPointer.x;
+  const dy = e.clientY - lastPointer.y;
+  lastPointer.x = e.clientX;
+  lastPointer.y = e.clientY;
+
+  if (dragMode === 'orbit') {
+    spherical.theta -= dx * 0.005;
+    spherical.phi = THREE.MathUtils.clamp(spherical.phi - dy * 0.005, 0.08, 1.5);
+    applySpherical();
+    updateSlidersFromSpherical();
+  } else {
+    camera.updateMatrixWorld();
+    const right = _tmpVec.setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = _tmpVec2.setFromMatrixColumn(camera.matrixWorld, 1);
+    const panScale = spherical.radius * 0.0015;
+    camTarget.addScaledVector(right, -dx * panScale);
+    camTarget.addScaledVector(up, dy * panScale);
+    applySpherical();
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  dragMode = null;
+  canvas.releasePointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointercancel', () => { dragMode = null; });
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  takeManualControl();
+  spherical.radius = THREE.MathUtils.clamp(spherical.radius * Math.exp(e.deltaY * 0.001), 0.6, 80);
+  applySpherical();
+  updateSlidersFromSpherical();
+}, { passive: false });
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+zoomSlider.addEventListener('input', () => {
+  takeManualControl();
+  const v = +zoomSlider.value / 100;
+  spherical.radius = 60 * Math.pow(0.01, v);
+  applySpherical();
+});
+
+spanSlider.addEventListener('input', () => {
+  takeManualControl();
+  span = 0.5 + (+spanSlider.value / 100) * 1.0;
+  updateSpanUniforms();
+});
+
+tiltSlider.addEventListener('input', () => {
+  takeManualControl();
+  spherical.phi = 0.08 + (+tiltSlider.value / 100) * (1.5 - 0.08);
+  applySpherical();
+});
+
+moveSlider.addEventListener('input', () => {
+  takeManualControl();
+  const v = +moveSlider.value;
+  const delta = (v - moveSliderValue) / 50 * 2.0;
+  moveSliderValue = v;
+  camera.updateMatrixWorld();
+  const right = _tmpVec.setFromMatrixColumn(camera.matrixWorld, 0);
+  camTarget.addScaledVector(right, delta);
+  applySpherical();
+});
+
+function updateSpanUniforms() {
+  for (const family of Object.values(lineFamilies)) {
+    if (family.material) family.material.uniforms.uSpan.value = span;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Buttons + modal
+// ---------------------------------------------------------------------------
+function goToPhase(targetPhase) {
+  flow.manual = false;
+  if (targetPhase === flow.phase && flow.state === 'dwell') {
+    startTransition(targetPhase, 2, true);
+  } else {
+    startTransition(targetPhase, 3, false);
+  }
+}
+
+document.getElementById('btn-flow-1').addEventListener('click', () => goToPhase(0));
+document.getElementById('btn-flow-2').addEventListener('click', () => goToPhase(1));
+
+document.getElementById('btn-auto').addEventListener('click', () => {
+  flow.manual = false;
+  startTransition(flow.phase, 2, true);
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  moveSlider.value = 50;
+  moveSliderValue = 50;
+  flow.manual = false;
+  flow.phase = 0;
+  flow.state = 'dwell';
+  flow.timer = 0;
+  flow.duration = PHASE_DWELL[0];
+  flow.transition = null;
+  layerOpacity = { ...KEYFRAMES.cislunar.layers };
+  span = PHASE_SPAN[0];
+  spanSlider.value = Math.round((span - 0.5) * 100);
+  updateSpanUniforms();
+  setCameraToKeyframe(PHASE_KEYFRAME[0]);
+  updateFlowUI();
+});
+
+flowStateEl.addEventListener('click', () => {
+  if (flow.manual) {
+    document.getElementById('btn-reset').click();
+  } else {
+    takeManualControl();
+  }
+});
+
+document.getElementById('btn-tech').addEventListener('click', () => modalEl.classList.remove('hidden'));
+document.getElementById('modal-close').addEventListener('click', () => modalEl.classList.add('hidden'));
+modalEl.addEventListener('click', (e) => {
+  if (e.target === modalEl) modalEl.classList.add('hidden');
+});
+
+document.getElementById('btn-about').addEventListener('click', () => aboutModalEl.classList.remove('hidden'));
+document.getElementById('about-close').addEventListener('click', () => aboutModalEl.classList.add('hidden'));
+aboutModalEl.addEventListener('click', (e) => {
+  if (e.target === aboutModalEl) aboutModalEl.classList.add('hidden');
+});
+
+document.getElementById('btn-isael').addEventListener('click', () => {
+  window.open('https://isael.com', '_blank', 'noopener,noreferrer');
+});
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.tab).classList.add('active');
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    modalEl.classList.add('hidden');
+    aboutModalEl.classList.add('hidden');
+  } else if (e.key === '1') goToPhase(0);
+  else if (e.key === '2') goToPhase(1);
+  else if (e.key.toLowerCase() === 'a') {
+    flow.manual = false;
+    startTransition(flow.phase, 2, true);
+  } else if (e.key.toLowerCase() === 'r') {
+    document.getElementById('btn-reset').click();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Animation loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+let elapsed = 0;
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  updateFlow(dt);
+  updateSatellites(elapsed, span);
+
+  // Orbit line uniforms
+  for (const family of Object.values(lineFamilies)) {
+    if (family.material) {
+      family.material.uniforms.uSpan.value = span;
+      family.material.uniforms.uOpacity.value = family.baseOpacity * (layerOpacity[family.name] ?? 0);
+    }
+  }
+
+  // Satellite point uniforms
+  for (const [name, family] of Object.entries(familyPoints)) {
+    family.material.uniforms.uOpacity.value = layerOpacity[name] ?? 0;
+  }
+
+  // Links
+  updateLinks(elapsed);
+
+  // South pole marker
+  southPoleGlow.material.opacity = layerOpacity.southPole;
+  southPoleRing.material.opacity = 0.5 * layerOpacity.southPole;
+
+  // Earth rotation
+  earthGroup.rotation.y += dt * 0.02;
+
+  // Labels
+  camera.updateMatrixWorld();
+  updateLabels();
+
+  // Flow progress
+  updateFlowProgress();
+
+  renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------------------
+// Initial setup
+// ---------------------------------------------------------------------------
+updatePointScale();
+span = PHASE_SPAN[0];
+spanSlider.value = Math.round((span - 0.5) * 100);
+updateSpanUniforms();
+setCameraToKeyframe(PHASE_KEYFRAME[0]);
+updateFlowUI();
+renderer.setAnimationLoop(animate);
+</script>
+</body>
+</html>
