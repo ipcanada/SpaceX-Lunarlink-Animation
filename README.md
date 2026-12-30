@@ -11,6 +11,8 @@ This project was created to test the performance of Mistral 5 Nano (NemoChonk-Na
 
 [NemoChonk-Nano-95B](https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF)
 
+<p align="center"><img src="assets/spacex-lunarlink.gif" alt="SpaceX Lunarlink Interactive Animation" width="100%"></p>
+
 # SpaceX FCC FilingTechnical Summary
 
 SpaceX’s **Lunarlink** is a proposed NGSO satellite system of **605 satellites** — **288 in lunar orbit** and **317 in cislunar space** — designed to provide high-speed connectivity, positioning/navigation/timing (PNT), and near-real-time lunar imagery for lunar missions and infrastructure. It uses SpaceX’s licensed NGSO systems and ground infrastructure. The filing requests **S-, Ku-, and Ka-band** spectrum for TT&C and limited user service. Satellites are **2,500 kg** each with a **400 m²** maximum cross-section and a **5-year** design life, launched by **Starship** and using their own propulsion to reach operational orbits. Primary backhaul is **optical ISLs to the Starlink LEO constellation**; RF links handle TT&C and limited user service. The filing includes detailed orbital envelopes, spectrum plans, antenna gains, PFD limits, and coordination requirements.
