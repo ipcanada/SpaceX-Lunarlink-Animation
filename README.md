@@ -1,8 +1,12 @@
-# SpaceX Lunarlink Interactive Animation - Mistral Nano 5 test
+# SpaceX Lunarlink Interactive Animation
+## Mistral Nano 5 test
 
 This project was created to test the performance of Mistral Nano 5 (NemoChonk-Nano-95B from Unlosth) on a Nvidia DGX Spark (GB10).
+
 [Demo](https://lunarlink.isael.com)
+
 [Mistral 5](https://mistral.ai/news/mistral-5/)
+
 [NemoChonk-Nano-95B](https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF)
 
 # SpaceX FCC FilingTechnical Summary
